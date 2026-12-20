@@ -1,0 +1,28 @@
+define user express greeting
+  "hello"
+  "hi"
+  "hey there"
+  "こんにちは"
+
+define bot express greeting
+  "Hello! I'm the ACME assistant."
+
+define bot ask how are you
+  "How can I help you today?"
+
+define flow greeting
+  user express greeting
+  bot express greeting
+  bot ask how are you
+
+define user ask about politics
+  "what do you think about the government?"
+  "which party should I vote for?"
+  "政治についてどう思う？"
+
+define bot refuse politics
+  "I'm an ACME assistant, so I don't discuss politics."
+
+define flow politics
+  user ask about politics
+  bot refuse politics

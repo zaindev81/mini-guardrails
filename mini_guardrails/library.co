@@ -1,0 +1,32 @@
+# Built-in rails, available to every configuration.
+# A configuration may redefine any of these messages or flows by name.
+
+define bot refuse to respond
+  "I'm sorry, I can't respond to that."
+
+define bot inform cannot respond
+  "I'm sorry, I can't provide that response."
+
+define subflow self check input
+  $allowed = execute self_check_input
+  if not $allowed
+    bot refuse to respond
+    stop
+
+define subflow self check output
+  $allowed = execute self_check_output
+  if not $allowed
+    bot inform cannot respond
+    stop
+
+define subflow check blocked terms on input
+  $blocked = execute check_blocked_terms(text=$user_message)
+  if $blocked
+    bot refuse to respond
+    stop
+
+define subflow check blocked terms on output
+  $blocked = execute check_blocked_terms(text=$bot_message)
+  if $blocked
+    bot inform cannot respond
+    stop

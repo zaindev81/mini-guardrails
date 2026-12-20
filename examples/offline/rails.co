@@ -1,0 +1,44 @@
+define user express greeting
+  "hello"
+  "hi"
+  "こんにちは"
+
+define bot express greeting
+  "Hello! Ask me about the time or an order."
+
+define flow greeting
+  user express greeting
+  bot express greeting
+
+define user ask time
+  "what time is it?"
+  "tell me the time"
+  "今何時？"
+
+define bot tell time
+  "It is $time."
+
+define flow time
+  user ask time
+  $time = execute current_time
+  bot tell time
+
+define user ask order status
+  "where is my order?"
+  "what is the status of my order?"
+  "注文はどうなってる？"
+
+define bot report order status
+  "Order $order_id is $status."
+
+define bot report order missing
+  "I couldn't find your order."
+
+define flow order status
+  user ask order status
+  $order_id = "A-100"
+  $status = execute order_status(order_id=$order_id)
+  if $status
+    bot report order status
+  else
+    bot report order missing

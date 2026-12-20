@@ -1,0 +1,16 @@
+# No `models:` section: runs without any LLM (intents matched by similarity only).
+rails:
+  input:
+    flows:
+      - check blocked terms on input
+  output:
+    flows:
+      - check blocked terms on output
+  config:
+    blocked_terms:
+      - password
+      - パスワード
+    fallback_message: "Sorry, I only know about greetings, the time and orders."
+
+intent:
+  threshold: 0.3

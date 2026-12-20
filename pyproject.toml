@@ -1,0 +1,26 @@
+[project]
+name = "mini-guardrails"
+version = "0.1.0"
+description = "A minimal re-implementation of NVIDIA NeMo Guardrails (Colang 1.0 subset)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["pyyaml>=6.0"]
+
+[project.optional-dependencies]
+anthropic = ["anthropic>=2.23"]
+
+[project.scripts]
+mini-guardrails = "mini_guardrails.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["mini_guardrails"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
