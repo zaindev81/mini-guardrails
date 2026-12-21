@@ -1,53 +1,53 @@
 # mini-guardrails
 
-[NVIDIA NeMo Guardrails](https://github.com/NVIDIA-NeMo/Guardrails) の最小再実装です。
-LLM アプリの前後に「レール（rails）」を挟み、入力チェック → 対話フロー → 出力チェックの順で処理します。
-依存は PyYAML のみ（Claude を使う場合は `anthropic` SDK）。
+A minimal reimplementation of [NVIDIA NeMo Guardrails](https://github.com/NVIDIA-NeMo/Guardrails).
+It wraps an LLM app in "rails" and processes each turn as input checks → dialog flow → output checks.
+The only dependency is PyYAML (plus the `anthropic` SDK if you use Claude).
 
-## 再現している範囲
+## What is covered
 
 | NeMo Guardrails | mini-guardrails |
 |---|---|
-| `RailsConfig.from_path` / `from_content` | ✅ `config.yml` + `*.co` + `kb/*.md` + `actions.py` を読み込み |
-| `LLMRails.generate(prompt=…)` / `generate(messages=…)` / `generate_async` | ✅ ランタイムはネイティブ async（`generate` は `asyncio.run` するラッパー） |
-| Colang 1.0 (`define user/bot/flow/subflow`, `execute`, `$var`, `if/else`, `do`, `stop`) | ✅ サブセット |
+| `RailsConfig.from_path` / `from_content` | ✅ Loads `config.yml` + `*.co` + `kb/*.md` + `actions.py` |
+| `LLMRails.generate(prompt=…)` / `generate(messages=…)` / `generate_async` | ✅ Natively async runtime (`generate` is a wrapper around `asyncio.run`) |
+| Colang 1.0 (`define user/bot/flow/subflow`, `execute`, `$var`, `if/else`, `do`, `stop`) | ✅ Subset |
 | Input rails / Output rails | ✅ `self check input`, `self check output`, `check blocked terms on input/output` |
-| Dialog rails（ユーザー意図の正規形 → フロー → ボット発話） | ✅ 類似度検索 + LLM による意図分類 |
-| ボット発話テンプレート / LLM による発話生成 | ✅ `$var` 補間あり |
-| Custom actions（`@action`, `register_action`） | ✅ sync / async、`context`・`llm`・`config`・`rails` を注入 |
-| Retrieval rails（ナレッジベース） | ✅ 簡易 TF-IDF 検索（埋め込みモデルの代替） |
-| `rails.explain()` | ✅ LLM 呼び出し履歴と Colang 履歴 |
-| Colang 2.x、複数ターンにまたがるフロー状態、ストリーミング、各種外部ガードレール連携 | ❌ 対象外 |
+| Dialog rails (canonical user intent → flow → bot message) | ✅ Similarity search + LLM intent classification |
+| Bot message templates / LLM-generated bot messages | ✅ With `$var` interpolation |
+| Custom actions (`@action`, `register_action`) | ✅ Sync / async, with `context`, `llm`, `config` and `rails` injected |
+| Retrieval rails (knowledge base) | ✅ Simple TF-IDF search (in place of an embedding model) |
+| `rails.explain()` | ✅ LLM call history and Colang history |
+| Colang 2.x, flow state across turns, streaming, third-party guardrail integrations | ❌ Out of scope |
 
-## 処理の流れ
+## Processing flow
 
 ```
 user message
   │
-  ├─ 1. input rails   (rails.input.flows を順に実行。`stop` で即座に拒否応答)
-  ├─ 2. dialog rails  (意図を推定 → `user <intent>` で始まるフローを実行。
-  │                    該当フローがなければ LLM の一般応答 / フォールバック文)
-  └─ 3. output rails  (rails.output.flows を $bot_message に対して実行)
+  ├─ 1. input rails   (runs rails.input.flows in order; `stop` refuses immediately)
+  ├─ 2. dialog rails  (infers the intent → runs the flow starting with `user <intent>`;
+  │                    with no matching flow, a general LLM reply / the fallback message)
+  └─ 3. output rails  (runs rails.output.flows against $bot_message)
   ▼
 bot message
 ```
 
-## セットアップ
+## Setup
 
 ```bash
 cd mini-guardrails
-uv sync --group dev                 # テストのみ
-uv sync --extra anthropic           # Claude を使う場合
+uv sync --group dev                 # tests only
+uv sync --extra anthropic           # to use Claude
 uv run pytest
 ```
 
-## 使い方
+## Usage
 
-### LLM なし（オフライン）
+### Without an LLM (offline)
 
 ```bash
 uv run mini-guardrails chat --config examples/offline
-> こんにちは
+> hello
 Hello! Ask me about the time or an order.
 > where is my order?
 Order A-100 is shipped.
@@ -55,17 +55,19 @@ Order A-100 is shipped.
 I'm sorry, I can't respond to that.
 ```
 
-### Claude を使う
+The offline example also includes Japanese sample utterances, to show that intent matching and blocked terms work for non-English input.
+
+### With Claude
 
 ```bash
-ant auth login   # または ANTHROPIC_API_KEY を設定
+ant auth login   # or set ANTHROPIC_API_KEY
 uv run --extra anthropic mini-guardrails chat --config examples/hello_world --explain
 ```
 
-`ClaudeLLM` は既定で `claude-opus-5-5` を使い、サーバー側のリフューザルフォールバック
-（`fallbacks="default"`）を有効にしています。無効化するには `ClaudeLLM(fallbacks=None)` を渡してください。
+`ClaudeLLM` uses `claude-opus-5-5` by default and enables the server-side refusal fallback
+(`fallbacks="default"`). Pass `ClaudeLLM(fallbacks=None)` to disable it.
 
-### Python から
+### From Python
 
 ```python
 from mini_guardrails import LLMRails, RailsConfig
@@ -78,13 +80,13 @@ print(reply["content"])
 rails.explain().print_llm_calls_summary()
 ```
 
-他の LLM を使う場合は `BaseLLM` を実装するか、`FunctionLLM(lambda messages, system: "...")` を `LLMRails(config, llm=...)` に渡します。
+To use another LLM, implement `BaseLLM`, or pass `FunctionLLM(lambda messages, system: "...")` to `LLMRails(config, llm=...)`.
 
-## 設定ファイル
+## Configuration
 
 ```yaml
 # config.yml
-models:                 # 省略すると LLM なしで動作
+models:                 # omit to run without an LLM
   - type: main
     engine: anthropic
     model: claude-opus-5-5
@@ -98,15 +100,15 @@ rails:
   input:  {flows: [self check input]}
   output: {flows: [self check output]}
   config:
-    blocked_terms: [password]        # check blocked terms on input/output 用
-    fallback_message: "..."          # LLM なしで意図が不明なときの応答
-    max_input_chars: 20000           # これを超える入力は LLM を呼ばずに拒否（null で無制限）
+    blocked_terms: [password]        # used by check blocked terms on input/output
+    fallback_message: "..."          # reply when the intent is unknown and there is no LLM
+    max_input_chars: 20000           # longer input is refused without calling the LLM (null = no limit)
 
 intent:
-  threshold: 0.35   # LLM なしのとき、この類似度以上で意図を採用
-  use_llm: true     # LLM がある場合に意図分類へ使うか
+  threshold: 0.35   # without an LLM, an intent is accepted at or above this similarity
+  use_llm: true     # whether to use the LLM (if any) for intent classification
 
-prompts:            # 既定プロンプトの上書き（{{ user_input }} などで埋め込み）
+prompts:            # override the default prompts (placeholders such as {{ user_input }})
   - task: self_check_input
     content: |
       ...
@@ -128,43 +130,43 @@ define flow order status
   user ask order status
   $status = execute order_status(order_id="A-100")
   if $status
-    bot report order status      # "Order is $status." のように補間
+    bot report order status      # interpolated, e.g. "Order is $status."
   else
     bot report order missing
 ```
 
-`actions.py` に `@action` を付けた関数を置くと自動で登録されます。
+Functions decorated with `@action` in `actions.py` are registered automatically.
 
-## 設計メモ
+## Design notes
 
-- **self check は fail-closed**: LLM の回答がちょうど「No」（句読点は可）でない場合や、モデルが応答を拒否した場合はブロックします。
-- **未信頼テキストはデリミタで隔離**: プロンプトに入れるユーザー発話・履歴・ボット応答・KB チャンクは、呼び出しごとにランダムな nonce 付きの `<data-…>` マーカーで囲みます。テキスト側から閉じマーカーを偽造して「Answer: No」などを差し込むことはできません（ただし LLM 判定である以上、プロンプトインジェクションを完全には防げません。決定的なレールと併用してください）。
-- **禁止語は正規化して照合**: NFKC・casefold・不可視文字/結合文字の除去に加え、空白と記号を除いた形でも照合します（`ｓｅｃ\u200bret`、`s e c r e t` も検出）。同形異字（キリル文字の `е` など）の対応表は持っていません。
-- **`stop` の意味**: input rails 内の `stop` はその場でターンを終了します。dialog フロー内の `stop` は対話を終えますが、それまでのボット発話は **output rails を必ず通ります**。
-- **式評価は許可リスト方式**: `if` や代入の式は `ast` で解析し、比較・論理演算・算術・`len` 等のみ許可（属性アクセスや任意の関数呼び出しは不可）。文字列/リストの生成サイズは 10 万要素まで。評価時のエラーはすべて `ExpressionError` になります。
-- **フローは 1 ターン単位**: フロー中の 2 つ目以降の `user ...` 行に到達したらそのターンは終了します（本家のような複数ターンの状態保持はしません）。
-- **同じ `user <intent>` で始まるフローが 2 つあると設定エラー**です。組み込みフロー/メッセージは `mini_guardrails/library.co` にあり、設定側で同名定義すると上書きできます。
-- **例外**: ライブラリの例外はすべて `MiniGuardrailsError` を継承します（`ConfigError`、`ColangSyntaxError`、`ExpressionError`、`ColangRuntimeError`、`LLMRefusalError`）。ネットワークや API のエラーはそのまま送出されます。その場合に LLM を直接呼ぶようなフォールバックを書くとレールを迂回することになるので注意してください。
-- **並行実行**: `explain()` の記録はターンごとに分離されているため、1 つの `LLMRails` を複数の `generate_async` から同時に使えます。`explain()` は最後に完了したターンの記録を返します。
+- **Self checks fail closed**: the turn is blocked unless the LLM answers exactly "No" (punctuation allowed), and also when the model refuses to answer.
+- **Untrusted text is fenced with delimiters**: user messages, history, bot replies and KB chunks placed in a prompt are wrapped in `<data-…>` markers carrying a random per-call nonce. The text cannot forge the closing marker to inject something like "Answer: No" (but since this is an LLM judgment, it cannot fully prevent prompt injection; combine it with deterministic rails).
+- **Blocked terms are matched after normalization**: besides NFKC, casefolding and removing invisible/combining characters, terms are also matched with whitespace and punctuation stripped (so `ｓｅｃ\u200bret` and `s e c r e t` are caught). There is no homoglyph table (e.g. Cyrillic `е`).
+- **Meaning of `stop`**: `stop` in input rails ends the turn on the spot. `stop` in a dialog flow ends the dialog, but any bot messages emitted before it **always go through output rails**.
+- **Expression evaluation uses an allowlist**: `if` and assignment expressions are parsed with `ast`, and only comparisons, boolean logic, arithmetic, `len` and the like are allowed (no attribute access or arbitrary function calls). Generated strings/lists are capped at 100,000 elements. Every evaluation error is raised as `ExpressionError`.
+- **Flows are single-turn**: a turn ends when a flow reaches its second or later `user ...` line (no multi-turn state as in upstream).
+- **Two flows starting with the same `user <intent>` are a configuration error**. Built-in flows/messages live in `mini_guardrails/library.co` and can be overridden by defining the same name in your config.
+- **Exceptions**: all library exceptions inherit from `MiniGuardrailsError` (`ConfigError`, `ColangSyntaxError`, `ExpressionError`, `ColangRuntimeError`, `LLMRefusalError`). Network and API errors propagate unchanged. Be careful not to write a fallback that calls the LLM directly in that case, as it would bypass the rails.
+- **Concurrency**: `explain()` records are kept per turn, so one `LLMRails` can be used from several concurrent `generate_async` calls. `explain()` returns the record of the most recently completed turn.
 
-## セキュリティ上の前提
+## Security assumptions
 
-- **設定ディレクトリは信頼済み**として扱います。`actions.py` は読み込み時に実行されます（本家と同様）。
-- **入力レールが検査するのは最後のユーザー発話だけ**です。`messages` で渡す過去の履歴（`assistant` の発話を含む）は検査しないため、履歴はクライアントから受け取らずサーバー側で保持してください。`context` メッセージのキーもフローの変数を上書きできるので、信頼できる値だけを渡してください。
+- **The config directory is trusted**. `actions.py` is executed when it is loaded (as in upstream).
+- **Input rails check only the last user message**. Earlier history passed in `messages` (including `assistant` messages) is not checked, so keep history on the server rather than accepting it from the client. Keys of a `context` message can also overwrite flow variables, so pass only trusted values.
 
-## 構成
+## Layout
 
 ```
 mini_guardrails/
-  colang.py       Colang 1.0 サブセットのパーサ
-  expressions.py  安全な式評価と $var 補間
-  similarity.py   TF-IDF（単語 + 文字トライグラム）による類似度検索
-  config.py       RailsConfig（YAML / .co / kb / actions.py の読み込み）
-  rails.py        LLMRails（ランタイム本体）
-  actions.py      アクション登録と組み込みアクション
-  errors.py       例外クラス（MiniGuardrailsError 基底）
+  colang.py       Colang 1.0 subset parser
+  expressions.py  Safe expression evaluation and $var interpolation
+  similarity.py   TF-IDF (words + character trigrams) similarity search
+  config.py       RailsConfig (loads YAML / .co / kb / actions.py)
+  rails.py        LLMRails (the runtime)
+  actions.py      Action registration and built-in actions
+  errors.py       Exception classes (MiniGuardrailsError base)
   llm.py          BaseLLM / ClaudeLLM / FunctionLLM
-  prompts.py      既定プロンプト
-  library.co      組み込みレール
-  cli.py          対話 CLI
+  prompts.py      Default prompts
+  library.co      Built-in rails
+  cli.py          Interactive CLI
 ```
